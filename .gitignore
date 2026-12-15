@@ -1,0 +1,6 @@
+node_modules
+dist
+.env
+.env.local
+scripts/generated_credentials.csv
+scripts/team_users.csv
