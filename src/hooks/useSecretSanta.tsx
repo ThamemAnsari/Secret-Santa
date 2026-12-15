@@ -13,11 +13,13 @@ import {
   decryptTask,
   encryptPrivateKeyWithPassword,
   encryptTask,
+  exportPrivateKey,
   exportPublicKey,
   generateMailboxId,
   generateRsaKeyPair,
   hybridDecrypt,
   hybridEncrypt,
+  importPrivateKey,
   importPublicKey,
   rewrapTaskKeyForSanta,
 } from '../lib/crypto';
@@ -66,9 +68,12 @@ interface SecretSantaContextValue {
   updateTask: (taskId: string, payload: TaskPayload) => Promise<void>;
   updateTaskForChild: (taskId: string, payload: TaskPayload) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
+  markTaskRead: (taskId: string) => Promise<void>;
   fetchChildTasks: () => Promise<{ childNickname: string; tasks: DecryptedTask[] } | null>;
   downloadRecoveryFile: (data?: RecoveryFileData) => void;
 }
+
+const UNLOCKED_PK_KEY = 'secret_santa_unlocked_pk_v1';
 
 const SecretSantaContext = createContext<SecretSantaContextValue | null>(null);
 
@@ -89,10 +94,24 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
     privateKeyRef.current = null;
     publicKeyRef.current = null;
     santaPublicKeyRef.current = null;
+    try {
+      localStorage.removeItem(UNLOCKED_PK_KEY);
+    } catch {
+      // ignore storage errors
+    }
     setIsUnlocked(false);
     setMailboxId(null);
     setMyPick(null);
     setProfile(null);
+  }, []);
+
+  const persistUnlockedKey = useCallback(async (privKey: CryptoKey) => {
+    try {
+      const b64 = await exportPrivateKey(privKey);
+      localStorage.setItem(UNLOCKED_PK_KEY, b64);
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
   const syncClaimAndPick = useCallback(async (privKey: CryptoKey) => {
@@ -159,12 +178,22 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
       setSession(data.session);
       if (data.session) {
         try {
-          await loadProfile();
+          const prof = await loadProfile();
+          const savedPk = localStorage.getItem(UNLOCKED_PK_KEY);
+          if (prof && savedPk) {
+            const privKey = await importPrivateKey(savedPk, true);
+            const pubKey = await importPublicKey(prof.public_key);
+            if (!mounted) return;
+            privateKeyRef.current = privKey;
+            publicKeyRef.current = pubKey;
+            setIsUnlocked(true);
+            await syncClaimAndPick(privKey);
+          }
         } catch {
-          // Profile may not exist yet or network error
+          // Profile may not exist yet or saved key invalid
         }
       }
-      setAuthLoading(false);
+      if (mounted) setAuthLoading(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
@@ -178,7 +207,7 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
       mounted = false;
       sub.subscription.unsubscribe();
     };
-  }, [clearMemoryKeys, loadProfile]);
+  }, [clearMemoryKeys, loadProfile, syncClaimAndPick]);
 
   const signUp = useCallback(
     async ({
@@ -231,20 +260,22 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
       if (profileErr) throw new Error(profileErr.message);
 
       const prof = await loadProfile();
-      const nonExtractablePriv = await decryptPrivateKeyWithPassword(
+      const privKey = await decryptPrivateKeyWithPassword(
         encryptedPrivateKey,
-        password
+        password,
+        true
       );
-      privateKeyRef.current = nonExtractablePriv;
+      privateKeyRef.current = privKey;
       publicKeyRef.current = keyPair.publicKey;
+      await persistUnlockedKey(privKey);
       setIsUnlocked(true);
       if (prof) {
-        await syncClaimAndPick(nonExtractablePriv);
+        await syncClaimAndPick(privKey);
       }
 
       return { recoveryFile, needsEmailConfirm: false };
     },
-    [loadProfile, syncClaimAndPick]
+    [loadProfile, persistUnlockedKey, syncClaimAndPick]
   );
 
   const unlockWithPassword = useCallback(
@@ -262,7 +293,7 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
         privKey = await decryptPrivateKeyWithPassword(
           prof.encrypted_private_key,
           password,
-          Boolean(prof.must_change_password)
+          true
         );
       } catch {
         throw new Error('Incorrect password. Could not decrypt your private key.');
@@ -271,10 +302,11 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
       const pubKey = await importPublicKey(prof.public_key);
       privateKeyRef.current = privKey;
       publicKeyRef.current = pubKey;
+      await persistUnlockedKey(privKey);
       setIsUnlocked(true);
       await syncClaimAndPick(privKey);
     },
-    [loadProfile, profile, syncClaimAndPick]
+    [loadProfile, persistUnlockedKey, profile, syncClaimAndPick]
   );
 
   const signIn = useCallback(
@@ -293,15 +325,16 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
       const privKey = await decryptPrivateKeyWithPassword(
         prof.encrypted_private_key,
         password,
-        Boolean(prof.must_change_password)
+        true
       );
       const pubKey = await importPublicKey(prof.public_key);
       privateKeyRef.current = privKey;
       publicKeyRef.current = pubKey;
+      await persistUnlockedKey(privKey);
       setIsUnlocked(true);
       await syncClaimAndPick(privKey);
     },
-    [loadProfile, syncClaimAndPick]
+    [loadProfile, persistUnlockedKey, syncClaimAndPick]
   );
 
   const changePasswordFirstTime = useCallback(
@@ -326,13 +359,13 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
       });
       if (rpcErr) throw new Error(rpcErr.message);
 
-      // Re-import as non-extractable in memory now that password change is complete
-      const nonExtractable = await decryptPrivateKeyWithPassword(
+      const reimported = await decryptPrivateKeyWithPassword(
         newEncryptedPrivateKey,
         newPassword,
-        false
+        true
       );
-      privateKeyRef.current = nonExtractable;
+      privateKeyRef.current = reimported;
+      await persistUnlockedKey(reimported);
       await loadProfile();
 
       const recoveryFile: RecoveryFileData = {
@@ -346,7 +379,7 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
 
       return { recoveryFile };
     },
-    [loadProfile, profile]
+    [loadProfile, persistUnlockedKey, profile]
   );
 
   const signOut = useCallback(async () => {
@@ -419,6 +452,7 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
         date: payload.date,
         completed: Boolean(payload.completed),
         createdByRole: row.created_by_role === 'santa' ? 'santa' : 'child',
+        readAt: row.read_at ?? null,
         mailbox_id: row.mailbox_id,
         hasSantaKey: Boolean(row.key_for_santa),
         created_at: row.created_at,
@@ -558,6 +592,11 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
     if (error) throw new Error(error.message);
   }, []);
 
+  const markTaskRead = useCallback(async (taskId: string) => {
+    const { error } = await supabase.rpc('mark_task_read', { p_task_id: taskId });
+    if (error) throw new Error(error.message);
+  }, []);
+
   const fetchChildTasks = useCallback(async () => {
     const privKey = privateKeyRef.current;
     if (!privKey) throw new Error('Session locked');
@@ -579,6 +618,7 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
         date: payload.date,
         completed: Boolean(payload.completed),
         createdByRole: row.created_by_role === 'santa' ? 'santa' : 'child',
+        readAt: row.read_at ?? null,
         mailbox_id: myPick.mailbox_id,
         hasSantaKey: true,
         created_at: row.created_at,
@@ -647,6 +687,7 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
         updateTask,
         updateTaskForChild,
         deleteTask,
+        markTaskRead,
         fetchChildTasks,
         downloadRecoveryFile,
       }}

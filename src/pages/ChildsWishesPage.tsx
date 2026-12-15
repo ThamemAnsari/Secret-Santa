@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarHeart,
   Check,
+  CheckCheck,
   CheckCircle2,
   Clock,
   Edit2,
@@ -40,6 +41,8 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [draftEditText, setDraftEditText] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const childDisplay = 'your child';
 
   const loadChildTasks = useCallback(async () => {
     if (!myPick) {
@@ -106,7 +109,7 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
       setTaskText('');
       await loadChildTasks();
       onToast(
-        `Task added for ${myPick?.child_nickname} on ${formatDayLabel(assignDay)}!`,
+        `Task added for ${childDisplay} on ${formatDayLabel(assignDay)}!`,
         'success'
       );
     } catch (err) {
@@ -156,10 +159,10 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
             id="child-wishes-heading"
             className="text-2xl font-bold text-stone-900 dark:text-stone-100"
           >
-            Daily tasks for {myPick.child_nickname}
+            Daily tasks for {childDisplay}
           </h2>
           <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-            Pick a day (1 task per day), add a task for {myPick.child_nickname},
+            Pick a day (1 task per day), add a task for {childDisplay},
             and see when they mark it completed.
           </p>
         </div>
@@ -198,7 +201,7 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
             htmlFor="assign-child-task"
             className="block text-sm font-semibold text-stone-800 dark:text-stone-200"
           >
-            Add 1 task for {myPick.child_nickname} on {formatDayLabel(assignDay)}
+            Add 1 task for {childDisplay} on {formatDayLabel(assignDay)}
           </label>
           <div className="flex flex-col sm:flex-row gap-3">
             <input
@@ -251,7 +254,7 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
             No task for {formatDayLabel(assignDay)} yet
           </p>
           <p className="text-sm text-stone-500 dark:text-stone-400">
-            Add 1 daily task above for {myPick.child_nickname}.
+            Add 1 daily task above for {childDisplay}.
           </p>
         </div>
       ) : (
@@ -261,30 +264,48 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
             return (
               <div
                 key={task.id}
-                className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-4 shadow-sm"
+                className={`rounded-2xl bg-white dark:bg-stone-900 p-4 sm:p-5 transition-all ${
+                  isEditing
+                    ? 'border-2 border-[#166534]/50 ring-4 ring-[#166534]/10 shadow-md'
+                    : 'border border-stone-200/80 dark:border-stone-800 shadow-sm'
+                }`}
               >
                 {isEditing ? (
                   <form
                     onSubmit={(e) => void handleSaveEdit(e, task)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape' && !savingEdit) setEditingTaskId(null);
+                    }}
                     className="space-y-3"
                   >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#166534] dark:text-emerald-400">
+                        <Edit2 className="w-3.5 h-3.5" />
+                        Editing task for {formatDayLabel(assignDay)}
+                      </span>
+                      <span className="text-[11px] text-stone-400">
+                        Esc to cancel
+                      </span>
+                    </div>
                     <label htmlFor={`edit-child-task-${task.id}`} className="sr-only">
                       Edit task
                     </label>
                     <textarea
                       id={`edit-child-task-${task.id}`}
-                      rows={2}
+                      rows={3}
                       required
+                      autoFocus
                       value={draftEditText}
                       onChange={(e) => setDraftEditText(e.target.value)}
-                      className="w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FFF8F0] dark:bg-stone-950 px-3 py-2.5 text-base text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#166534]"
+                      placeholder="Update the daily task..."
+                      className="w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FFF8F0] dark:bg-stone-950 px-3.5 py-2.5 text-base text-stone-900 dark:text-stone-100 focus:outline-none focus:border-[#166534] focus:ring-2 focus:ring-[#166534]/30"
                     />
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
                       <button
                         type="button"
                         onClick={() => setEditingTaskId(null)}
                         disabled={savingEdit}
-                        className="min-h-[44px] px-4 rounded-xl border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 text-sm font-medium inline-flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-stone-800"
+                        className="min-h-[44px] px-4 rounded-xl border border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 text-sm font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-stone-50 dark:hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-stone-400"
                       >
                         <X className="w-4 h-4" />
                         Cancel
@@ -292,10 +313,10 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
                       <button
                         type="submit"
                         disabled={savingEdit || !draftEditText.trim()}
-                        className="min-h-[44px] px-4 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                        className="min-h-[44px] px-5 rounded-xl bg-[#166534] hover:bg-[#14532D] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#166534]"
                       >
                         <Check className="w-4 h-4" />
-                        {savingEdit ? 'Saving...' : 'Save'}
+                        {savingEdit ? 'Saving...' : 'Save Changes'}
                       </button>
                     </div>
                   </form>
@@ -329,8 +350,34 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                             {task.createdByRole === 'santa'
                               ? 'Sent by you'
-                              : `From ${myPick.child_nickname}`}
+                              : `From ${childDisplay}`}
                           </span>
+                          {task.createdByRole === 'santa' && (
+                            <span
+                              title={
+                                task.readAt
+                                  ? `Seen at ${new Date(task.readAt).toLocaleString()}`
+                                  : 'Not seen yet'
+                              }
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                task.readAt
+                                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+                                  : 'bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400'
+                              }`}
+                            >
+                              {task.readAt ? (
+                                <>
+                                  <CheckCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                                  Seen
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  Sent
+                                </>
+                              )}
+                            </span>
+                          )}
                         </div>
                         <p
                           className={`text-base whitespace-pre-wrap break-words leading-relaxed ${
@@ -352,9 +399,10 @@ export function ChildsWishesPage({ onToast }: ChildsWishesPageProps) {
                           setDraftEditText(task.text);
                         }}
                         aria-label="Edit task"
-                        className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-100 dark:hover:text-stone-200 dark:hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-[#166534] shrink-0"
+                        className="min-h-[44px] px-3.5 rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/70 text-stone-700 dark:text-stone-200 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-stone-100 dark:hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-[#166534] shrink-0"
                       >
-                        <Edit2 className="w-4 h-4" />
+                        <Edit2 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
                       </button>
                     )}
                   </div>

@@ -89,6 +89,31 @@ export async function importPublicKey(base64Spki: string): Promise<CryptoKey> {
   );
 }
 
+/**
+ * Exports an extractable RSA private key as base64-encoded PKCS8.
+ */
+export async function exportPrivateKey(privateKey: CryptoKey): Promise<string> {
+  const pkcs8 = await subtle.exportKey('pkcs8', privateKey);
+  return arrayBufferToBase64(pkcs8);
+}
+
+/**
+ * Imports a base64-encoded PKCS8 string as an RSA-OAEP private key.
+ */
+export async function importPrivateKey(
+  base64Pkcs8: string,
+  extractable = true
+): Promise<CryptoKey> {
+  const pkcs8Buffer = base64ToArrayBuffer(base64Pkcs8);
+  return subtle.importKey(
+    'pkcs8',
+    pkcs8Buffer,
+    { name: 'RSA-OAEP', hash: 'SHA-256' },
+    extractable,
+    ['decrypt', 'unwrapKey']
+  );
+}
+
 // --- Password-Based Private Key Protection (PBKDF2 + AES-GCM) ---
 
 export interface EncryptedPrivateKeyEnvelope {

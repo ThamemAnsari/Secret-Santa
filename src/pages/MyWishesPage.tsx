@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, RefreshCw, Sparkles, X } from 'lucide-react';
-import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Sparkles } from 'lucide-react';
 import { DaySelector } from '../components/DaySelector';
 import { TaskCard } from '../components/TaskCard';
 import { useSecretSanta } from '../hooks/useSecretSanta';
@@ -14,11 +13,11 @@ import type { DecryptedTask } from '../types';
 
 interface MyWishesPageProps {
   onToast: (message: string, type?: 'success' | 'error' | 'info') => void;
+  onUnreadChange?: (count: number) => void;
 }
 
-export function MyWishesPage({ onToast }: MyWishesPageProps) {
-  const { fetchMyTasks, addTask, updateTask, deleteTask, hasSanta } =
-    useSecretSanta();
+export function MyWishesPage({ onToast, onUnreadChange }: MyWishesPageProps) {
+  const { fetchMyTasks, updateTask, markTaskRead, hasSanta } = useSecretSanta();
 
   const [selectedDay, setSelectedDay] = useState<number>(
     () => getTodayDecDay() ?? 1
@@ -26,13 +25,6 @@ export function MyWishesPage({ onToast }: MyWishesPageProps) {
   const [tasks, setTasks] = useState<DecryptedTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const [newText, setNewText] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
-
-  const [taskToDelete, setTaskToDelete] = useState<DecryptedTask | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   const loadTasks = useCallback(async () => {
     setLoading(true);
@@ -67,50 +59,20 @@ export function MyWishesPage({ onToast }: MyWishesPageProps) {
     [tasks, selectedDayKey]
   );
 
-  const dayHasTask = dayTasks.length >= 1;
-
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (dayHasTask) {
-      onToast(`Only 1 task allowed for ${formatDayLabel(selectedDay)}.`, 'error');
-      return;
-    }
-    const trimmed = newText.trim();
-    if (!trimmed) return;
-
-    setSubmitting(true);
-    try {
-      await addTask({ text: trimmed, date: selectedDayKey, completed: false });
-      setNewText('');
-      setMobileSheetOpen(false);
-      await loadTasks();
-      onToast('Task added!', 'success');
-    } catch (err) {
-      onToast(
-        err instanceof Error ? err.message : 'Failed to add task.',
-        'error'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleEdit = async (task: DecryptedTask, updatedText: string) => {
-    try {
-      await updateTask(task.id, {
-        text: updatedText,
-        date: task.date,
-        completed: task.completed,
+  // Mark unread Santa tasks as read (WhatsApp-style Seen receipt) when viewed
+  useEffect(() => {
+    const unread = dayTasks.filter(
+      (t) => t.createdByRole === 'santa' && !t.readAt
+    );
+    if (unread.length === 0) return;
+    void Promise.all(unread.map((t) => markTaskRead(t.id)))
+      .then(() => {
+        onUnreadChange?.(0);
+      })
+      .catch(() => {
+        // Ignore transient errors if 005_read_receipts.sql isn't run yet
       });
-      await loadTasks();
-      onToast('Task updated.', 'success');
-    } catch (err) {
-      onToast(
-        err instanceof Error ? err.message : 'Failed to update task.',
-        'error'
-      );
-    }
-  };
+  }, [dayTasks, markTaskRead, onUnreadChange]);
 
   const handleToggleComplete = async (task: DecryptedTask) => {
     try {
@@ -129,24 +91,6 @@ export function MyWishesPage({ onToast }: MyWishesPageProps) {
         err instanceof Error ? err.message : 'Failed to update status.',
         'error'
       );
-    }
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!taskToDelete) return;
-    setDeleting(true);
-    try {
-      await deleteTask(taskToDelete.id);
-      setTaskToDelete(null);
-      await loadTasks();
-      onToast('Task deleted.', 'info');
-    } catch (err) {
-      onToast(
-        err instanceof Error ? err.message : 'Failed to delete task.',
-        'error'
-      );
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -182,8 +126,8 @@ export function MyWishesPage({ onToast }: MyWishesPageProps) {
           </div>
         </div>
         <p className="text-sm text-stone-600 dark:text-stone-400">
-          View tasks from your Secret Santa or add 1 task per day (Dec 1–25), and
-          mark each one completed or pending.
+          Tasks assigned to you by your anonymous Secret Santa. Tap the circle
+          to mark a task completed or pending.
         </p>
       </header>
 
@@ -198,42 +142,9 @@ export function MyWishesPage({ onToast }: MyWishesPageProps) {
           {formatDayLabel(selectedDay)}
         </h3>
         <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
-          {dayTasks.length} / 1 task
+          {dayTasks.length} {dayTasks.length === 1 ? 'task' : 'tasks'}
         </span>
       </div>
-
-      {/* Desktop inline add form (hidden once the day already has 1 task) */}
-      {!dayHasTask && (
-        <form
-          onSubmit={handleAdd}
-          className="hidden md:block rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-4 shadow-sm space-y-3"
-        >
-          <label
-            htmlFor="desktop-wish-input"
-            className="block text-sm font-semibold text-stone-700 dark:text-stone-200"
-          >
-            Add a task for {formatDayLabel(selectedDay)} (1 per day)
-          </label>
-          <div className="flex gap-3">
-            <input
-              id="desktop-wish-input"
-              type="text"
-              value={newText}
-              onChange={(e) => setNewText(e.target.value)}
-              placeholder="Write a wish, clue, or gift idea..."
-              className="flex-1 min-h-[44px] rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FFF8F0] dark:bg-stone-950 px-3.5 py-2 text-base text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
-            />
-            <button
-              type="submit"
-              disabled={submitting || !newText.trim()}
-              className="min-h-[44px] px-5 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#B91C1C]"
-            >
-              <Plus className="w-4 h-4" />
-              {submitting ? 'Adding...' : 'Add'}
-            </button>
-          </div>
-        </form>
-      )}
 
       {error && (
         <div
@@ -257,11 +168,11 @@ export function MyWishesPage({ onToast }: MyWishesPageProps) {
         <div className="rounded-2xl bg-white dark:bg-stone-900 border border-stone-200/80 dark:border-stone-800 p-8 text-center space-y-2 shadow-sm">
           <Sparkles className="w-9 h-9 mx-auto text-amber-500" />
           <p className="text-base font-semibold text-stone-800 dark:text-stone-200">
-            No task yet for this day
+            No task yet for {formatDayLabel(selectedDay)}
           </p>
           <p className="text-sm text-stone-500 dark:text-stone-400">
-            Tasks from your Secret Santa or your own task for{' '}
-            {formatDayLabel(selectedDay)} will appear here.
+            When your Secret Santa sends a task for {formatDayLabel(selectedDay)},
+            it will appear here.
           </p>
         </div>
       ) : (
@@ -270,94 +181,11 @@ export function MyWishesPage({ onToast }: MyWishesPageProps) {
             <TaskCard
               key={task.id}
               task={task}
-              onEdit={handleEdit}
               onToggleComplete={handleToggleComplete}
-              onRequestDelete={setTaskToDelete}
             />
           ))}
         </div>
       )}
-
-      {/* Mobile Floating Action Button (only when day has no task yet) */}
-      {!dayHasTask && (
-        <button
-          type="button"
-          onClick={() => setMobileSheetOpen(true)}
-          aria-label={`Add task for ${formatDayLabel(selectedDay)}`}
-          className="md:hidden fixed right-4 bottom-24 z-20 min-h-[52px] px-5 rounded-full bg-[#B91C1C] hover:bg-[#991B1B] text-white font-semibold shadow-lg flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#B91C1C]"
-        >
-          <Plus className="w-5 h-5" />
-          <span>Add task</span>
-        </button>
-      )}
-
-      {/* Mobile Bottom Sheet Modal */}
-      {mobileSheetOpen && !dayHasTask && (
-        <div
-          className="md:hidden fixed inset-0 z-50 flex items-end bg-black/50 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mobile-sheet-title"
-        >
-          <div className="w-full rounded-t-3xl bg-white dark:bg-stone-900 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl border-t border-stone-200 dark:border-stone-800 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3
-                id="mobile-sheet-title"
-                className="text-lg font-bold text-stone-900 dark:text-stone-100"
-              >
-                New task for {formatDayLabel(selectedDay)}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setMobileSheetOpen(false)}
-                aria-label="Close modal"
-                className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAdd} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="mobile-wish-input"
-                  className="block text-sm font-medium text-stone-700 dark:text-stone-300 mb-1.5"
-                >
-                  Task (1 per day)
-                </label>
-                <textarea
-                  id="mobile-wish-input"
-                  rows={3}
-                  required
-                  autoFocus
-                  value={newText}
-                  onChange={(e) => setNewText(e.target.value)}
-                  placeholder="Write a wish, clue, or gift idea..."
-                  className="w-full rounded-xl border border-stone-300 dark:border-stone-700 bg-[#FFF8F0] dark:bg-stone-950 px-3.5 py-2.5 text-base text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={submitting || !newText.trim()}
-                className="w-full min-h-[48px] rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white font-semibold shadow-sm disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
-              >
-                {submitting ? 'Encrypting & Saving...' : 'Save'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={Boolean(taskToDelete)}
-        title="Delete this task?"
-        description="This will permanently remove this encrypted item."
-        confirmLabel="Delete"
-        variant="danger"
-        loading={deleting}
-        onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => setTaskToDelete(null)}
-      />
     </section>
   );
 }

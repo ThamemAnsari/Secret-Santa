@@ -26,6 +26,7 @@ export interface EncryptedTaskRow {
   key_for_owner: string;
   key_for_santa: string | null;
   created_by_role?: 'child' | 'santa';
+  read_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -35,6 +36,7 @@ export interface MailboxTaskRow {
   ciphertext: string;
   key_for_santa: string;
   created_by_role?: 'child' | 'santa';
+  read_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -45,6 +47,7 @@ export interface DecryptedTask {
   date: string;
   completed: boolean;
   createdByRole: 'child' | 'santa';
+  readAt: string | null;
   mailbox_id: string | null;
   hasSantaKey: boolean;
   created_at: string;

@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Download,
   Eye,
   EyeOff,
   Gift,
@@ -211,7 +210,7 @@ function GoldenFrame() {
 /* -------------------------------- page ------------------------------- */
 
 export function AuthPage({ mode, onToast }: AuthPageProps) {
-  const { signUp, signIn, unlockWithPassword, changePasswordFirstTime, signOut, downloadRecoveryFile, profile } =
+  const { signUp, signIn, unlockWithPassword, changePasswordFirstTime, signOut, profile } =
     useSecretSanta();
 
   const [step, setStep] = useState<'email' | 'password'>('email');
@@ -224,7 +223,6 @@ export function AuthPage({ mode, onToast }: AuthPageProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recoveryData, setRecoveryData] = useState<RecoveryFileData | null>(null);
-  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
 
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [cardW, setCardW] = useState(0);
@@ -267,18 +265,18 @@ export function AuthPage({ mode, onToast }: AuthPageProps) {
         if (password !== confirmPassword) {
           throw new Error('Passwords do not match.');
         }
-        const res = await changePasswordFirstTime(password);
-        setRecoveryData(res.recoveryFile);
-        onToast('Password updated! Download your recovery file.', 'success');
+        await changePasswordFirstTime(password);
+        onToast('Password updated! Welcome to Secret Santa.', 'success');
       } else if (mode === 'unlock') {
         await unlockWithPassword(password);
         onToast('Encryption key unlocked!', 'success');
       } else if (isSignUp) {
         if (password.length < 8) throw new Error('Password must be at least 8 characters long.');
         const res = await signUp({ nickname, email: email.trim(), password });
-        setRecoveryData(res.recoveryFile);
-        setNeedsEmailConfirm(res.needsEmailConfirm);
-        onToast('Account created! Download your recovery file.', 'success');
+        if (res.needsEmailConfirm) {
+          setRecoveryData(res.recoveryFile);
+        }
+        onToast('Account created!', 'success');
       } else {
         await signIn({ email: email.trim(), password });
         onToast('Welcome back!', 'success');
@@ -306,44 +304,22 @@ export function AuthPage({ mode, onToast }: AuthPageProps) {
           <Sparkles className="w-6 h-6" />
         </div>
         <div>
-          <h1 className="text-2xl font-extrabold text-stone-900">Save your recovery file</h1>
+          <h1 className="text-2xl font-extrabold text-stone-900">Check your email</h1>
           <p className="mt-1.5 text-sm text-stone-600 leading-relaxed">
-            Your encrypted private key was created in your browser. If you forget your password,
-            your tasks cannot be recovered.
+            Your encrypted account was created. Please confirm your email, then come back to log in.
           </p>
         </div>
 
         <button
           type="button"
           onClick={() => {
-            downloadRecoveryFile(recoveryData);
-            onToast('Recovery file downloaded.', 'success');
-          }}
-          className={`${primaryBtn} bg-[#D97706] hover:bg-amber-700 text-white shadow-lg shadow-amber-700/25`}
-        >
-          <Download className="w-5 h-5" />
-          Download Recovery File (.json)
-        </button>
-
-        {needsEmailConfirm && (
-          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-sm text-amber-900 flex gap-2.5">
-            <Mail className="w-4 h-4 mt-0.5 shrink-0" />
-            Check your email to confirm your account, then come back to log in.
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => {
             setRecoveryData(null);
-            if (needsEmailConfirm) {
-              setIsSignUp(false);
-              setStep('email');
-            }
+            setIsSignUp(false);
+            setStep('email');
           }}
           className="w-full min-h-[48px] rounded-xl border border-stone-300 text-stone-700 font-semibold hover:bg-stone-50 active:scale-[.98] transition focus:outline-none focus:ring-4 focus:ring-[#B91C1C]/15"
         >
-          {needsEmailConfirm ? 'Back to Login' : 'Continue'}
+          Back to Login
         </button>
       </div>
     );

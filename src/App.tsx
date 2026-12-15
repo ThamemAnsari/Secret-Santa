@@ -18,16 +18,50 @@ function AppShell() {
     profile,
     isUnlocked,
     myPick,
+    fetchMyTasks,
     signOut,
-    downloadRecoveryFile,
   } = useSecretSanta();
   const { toasts, addToast, dismissToast } = useToast();
   const [activeTab, setActiveTab] = useState<TabId>('child');
   const [darkMode, setDarkMode] = useState(false);
+  const [unreadSantaTasksCount, setUnreadSantaTasksCount] = useState(0);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
+
+  useEffect(() => {
+    if (!isUnlocked || profile?.must_change_password) return;
+    let active = true;
+    fetchMyTasks()
+      .then((list) => {
+        if (!active) return;
+        const unread = list.filter(
+          (t) => t.createdByRole === 'santa' && !t.readAt
+        );
+        const pending = list.filter(
+          (t) => t.createdByRole === 'santa' && !t.completed
+        );
+        setUnreadSantaTasksCount(unread.length > 0 ? unread.length : pending.length);
+        if (unread.length > 0) {
+          addToast(
+            `You have ${unread.length} new ${unread.length === 1 ? 'task' : 'tasks'} from your Secret Santa!`,
+            'info'
+          );
+        } else if (pending.length > 0) {
+          addToast(
+            `You have ${pending.length} pending ${pending.length === 1 ? 'task' : 'tasks'} from your Secret Santa.`,
+            'info'
+          );
+        }
+      })
+      .catch(() => {
+        // Ignore transient fetch errors on initial check
+      });
+    return () => {
+      active = false;
+    };
+  }, [isUnlocked, profile?.must_change_password, fetchMyTasks, addToast]);
 
   if (!isSupabaseConfigured) {
     return (
@@ -99,10 +133,7 @@ function AppShell() {
         nickname={profile?.nickname ?? 'Participant'}
         darkMode={darkMode}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
-        onDownloadRecovery={() => {
-          downloadRecoveryFile();
-          addToast('Recovery file downloaded.', 'success');
-        }}
+        unreadSantaTasksCount={unreadSantaTasksCount}
         onSignOut={() => void signOut()}
       >
         {activeTab === 'child' ? (
@@ -112,7 +143,10 @@ function AppShell() {
             <PickChildPage onToast={addToast} />
           )
         ) : (
-          <MyWishesPage onToast={addToast} />
+          <MyWishesPage
+            onToast={addToast}
+            onUnreadChange={setUnreadSantaTasksCount}
+          />
         )}
       </Layout>
     </>

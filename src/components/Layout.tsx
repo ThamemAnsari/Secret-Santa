@@ -1,7 +1,7 @@
 import React from 'react';
 import {
+  Bell,
   CheckSquare,
-  Download,
   Gift,
   LogOut,
   Moon,
@@ -16,7 +16,7 @@ interface LayoutProps {
   nickname: string;
   darkMode: boolean;
   onToggleDarkMode: () => void;
-  onDownloadRecovery: () => void;
+  unreadSantaTasksCount: number;
   onSignOut: () => void;
   children: React.ReactNode;
 }
@@ -40,7 +40,7 @@ export function Layout({
   nickname,
   darkMode,
   onToggleDarkMode,
-  onDownloadRecovery,
+  unreadSantaTasksCount,
   onSignOut,
   children,
 }: LayoutProps) {
@@ -101,14 +101,6 @@ export function Layout({
             </button>
             <button
               type="button"
-              onClick={onDownloadRecovery}
-              aria-label="Download recovery key file"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-stone-600 dark:text-stone-300 hover:bg-stone-200/60 dark:hover:bg-stone-800 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
-            >
-              <Download className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
               onClick={onSignOut}
               aria-label="Log out"
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#B91C1C] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
@@ -121,7 +113,32 @@ export function Layout({
 
       {/* Main content area */}
       <main className="flex-1 min-w-0 pb-28 md:pb-12">
-        <div className="max-w-3xl mx-auto px-4 py-5 md:py-8">
+        <div className="max-w-3xl mx-auto px-4 py-5 md:py-8 space-y-5">
+          {unreadSantaTasksCount > 0 && activeTab !== 'tasks' && (
+            <button
+              type="button"
+              onClick={() => onTabChange('tasks')}
+              className="w-full rounded-2xl bg-amber-100 hover:bg-amber-200/80 dark:bg-amber-950/80 dark:hover:bg-amber-900/80 border border-amber-300 dark:border-amber-700 px-4 py-3 text-left flex items-center justify-between gap-3 shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[#B91C1C]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#B91C1C] text-white flex items-center justify-center shrink-0">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-amber-950 dark:text-amber-100">
+                    You have {unreadSantaTasksCount} new{' '}
+                    {unreadSantaTasksCount === 1 ? 'task' : 'tasks'} from your Secret Santa!
+                  </p>
+                  <p className="text-xs text-amber-800 dark:text-amber-300">
+                    Tap here to open My Tasks and complete it.
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 text-xs font-bold text-[#B91C1C] dark:text-amber-200">
+                View →
+              </span>
+            </button>
+          )}
           {children}
         </div>
       </main>
