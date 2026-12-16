@@ -451,6 +451,10 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
         text: payload.text,
         date: payload.date,
         completed: Boolean(payload.completed),
+        swapCount: payload.swapCount ?? 0,
+        swapRequested: Boolean(payload.swapRequested),
+        swapReason: payload.swapReason,
+        roast: payload.roast,
         createdByRole: row.created_by_role === 'santa' ? 'santa' : 'child',
         readAt: row.read_at ?? null,
         mailbox_id: row.mailbox_id,
@@ -532,7 +536,12 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
     if (!myPubKey) throw new Error('Session locked');
 
     const encrypted = await encryptTask(
-      { ...payload, completed: Boolean(payload.completed) },
+      {
+        ...payload,
+        completed: Boolean(payload.completed),
+        swapCount: payload.swapCount ?? 0,
+        swapRequested: Boolean(payload.swapRequested),
+      },
       myPubKey,
       santaPublicKeyRef.current
     );
@@ -566,7 +575,12 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
 
       const childPubKey = await importPublicKey(childPubB64);
       const encrypted = await encryptTask(
-        { ...payload, completed: Boolean(payload.completed) },
+        {
+          ...payload,
+          completed: Boolean(payload.completed),
+          swapCount: payload.swapCount ?? 0,
+          swapRequested: Boolean(payload.swapRequested),
+        },
         childPubKey,
         myPubKey
       );
@@ -617,6 +631,10 @@ export function SecretSantaProvider({ children }: { children: React.ReactNode })
         text: payload.text,
         date: payload.date,
         completed: Boolean(payload.completed),
+        swapCount: payload.swapCount ?? 0,
+        swapRequested: Boolean(payload.swapRequested),
+        swapReason: payload.swapReason,
+        roast: payload.roast,
         createdByRole: row.created_by_role === 'santa' ? 'santa' : 'child',
         readAt: row.read_at ?? null,
         mailbox_id: myPick.mailbox_id,

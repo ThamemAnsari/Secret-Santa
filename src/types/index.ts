@@ -17,6 +17,10 @@ export interface TaskPayload {
   /** Format: "12-01" through "12-25" */
   date: string;
   completed?: boolean;
+  swapCount?: number;
+  swapRequested?: boolean;
+  swapReason?: string;
+  roast?: string;
 }
 
 export interface EncryptedTaskRow {
@@ -46,6 +50,10 @@ export interface DecryptedTask {
   text: string;
   date: string;
   completed: boolean;
+  swapCount: number;
+  swapRequested: boolean;
+  swapReason?: string;
+  roast?: string;
   createdByRole: 'child' | 'santa';
   readAt: string | null;
   mailbox_id: string | null;
